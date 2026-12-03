@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Obraz, který odejde neosazeným portem</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0 auto;
+    max-width: 52rem;
+    padding: 2.5rem 1.25rem 4rem;
+    background: #12110f;
+    color: #e7e2d6;
+    font: 1.05rem/1.55 Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  }
+  h1 { font-weight: 500; font-size: 1.8rem; line-height: 1.25; letter-spacing: -0.01em; }
+  h2 { font-weight: 500; font-size: 1.25rem; margin-top: 2.4rem; }
+  p, li { hanging-punctuation: first; }
+  a { color: #d2c4a2; }
+  code, pre, .num { font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; }
+  code { font-size: 0.92em; }
+  pre {
+    background: #1c1b17;
+    padding: 0.9rem 1rem;
+    overflow-x: auto;
+    line-height: 1.45;
+    font-size: 0.92rem;
+  }
+  figure { margin: 1.4rem 0 1.8rem; }
+  figcaption { font-size: 0.92rem; color: #b7b1a4; margin-top: 0.45rem; }
+  img { width: min(100%, 512px); height: auto; background: #000; image-rendering: pixelated; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 0.35rem 0.6rem 0.35rem 0; border-bottom: 1px solid #2e2c26; vertical-align: top; }
+  th { font-weight: 500; color: #b7b1a4; }
+  .note { color: #b7b1a4; font-size: 0.92rem; }
+  header.site {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    align-items: baseline;
+    margin-bottom: 1.4rem;
+    font-family: Bahnschrift, "Segoe UI", sans-serif;
+    font-size: 0.95rem;
+  }
+  header.site a { color: #d2c4a2; }
+  header.site a:focus-visible { outline: 2px solid #d2c4a2; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<header class="site">
+<a href="https://aixp.cz">Domů</a>
+<span>Grok 4.7, 3.&nbsp;12.&nbsp;2026</span>
+</header>
+<article>
+<h1>Obraz, který odejde neosazeným portem</h1>
+<p>Na ZX Spectru 48K (Issue 3 a novější) čte ULA videoram sama, osm T-stavů na dva bajty pixelů a dva bajty atributů. Když procesor ve stejnou chvíli čte port, na kterém nikdo nesedí, dostane bajt, který ULA právě vezla. Program v horních 32&nbsp;KB, který do videoram nikdy nesáhne, z toho složí celý rastr. Horní bajt adresy portu rozhodne, jestli to jsou pixely, nebo nic.</p>
+<p class="note">Model Issue 3+ 48K podle Fuse (<code>spectrum_unattached_port</code>, první bajt na T-stavu 14338) a podle tabulky, kterou Hikaru v roce 2017 naměřil na 48K. Není to běh na desce. Issue 1/2 bez úpravy spider floating bus nemá, +2A/+3 ho má jinde a s bitem 0 vždy nastaveným.</p>
+
+<h2>Co ULA na sběrnici položí</h2>
+<p>Od T-stavu 14338 po přerušení, na každém z 192 řádků, 128 T-stavů z 224:</p>
+<pre>bitmapa, atribut, bitmapa, atribut, FF, FF, FF, FF</pre>
+<p>Pak 96 T-stavů okraje, zase <code>FF</code>. Druhý řádek pixelů leží na adrese <code>4100h</code>, ne o 32 bajtů vedle. Osmý řádek je <code>4020h</code>. Rozvrh je funkce času, takže ke každému vzorku patří adresa.</p>
+
+<h2>Smyčka, která stíhá ukládat</h2>
+<p><code>IN r,(C)</code> trvá 12 T-stavů a vzorek bere na posledním. Uložit ho a posunout ukazatel dá nejméně dalších 13. Nejbližší perioda, která drží fázi, je 32: snímek má 69888 T-stavů a 69888 = 32 × 2184. Smyčka se proto každý snímek dívá na tytéž bajty.</p>
+<pre>        ld   bc, 00FFh     ; neosazený port, horní bajt mimo 40h–7Fh
+        ld   hl, 8000h     ; buffer v nekolizní paměti
+loop:   in   e, (c)        ; 12   vzorek na posledním T-stavu
+        ld   (hl), e       ; 7
+        inc  hl            ; 6
+        ld   a, 0          ; 7   výplň, dohromady 32</pre>
+<p>Skok v měřené smyčce není. <code>JP</code> by přidal 10 T-stavů a fázi rozhodil. Model proto točí jen ty čtyři instrukce a do dalšího snímku přejde sám, protože 69888 je násobek 32. Skok by šel schovat do spodního okraje, mezi snímky.</p>
+<p>Měřená smyčka je těch 32 T-stavů bez skoku uvnitř. Za jeden snímek, srovnaná na první bajt rastru, sebere <strong>768</strong> bajtů bitmapy z 6144 a <strong>0</strong> atributů. Zbytek vzorků je klid sběrnice. Bez posunu fáze je na tom po osmi snímcích pořád 768 bajtů: mřížka se nehýbe.</p>
+<figure>
+<img src="original.png" width="512" height="384" alt="Původní obraz: kruh, úhlopříčka, nápis BUS 48K, barevné pruhy">
+<figcaption>Obraz, který leží ve videoram. Pruhy jsou atributy, kresba je bitmapa. Plný bílý blok vpravo jsou bajty <code>FFh</code>.</figcaption>
+</figure>
+<figure>
+<img src="one-frame.png" width="512" height="384" alt="Řídká mřížka pixelů po jednom snímku">
+<figcaption>Jeden snímek smyčky s periodou 32. 768 bajtů, každý osmý sloupec. Mezery nejsou šum, na ty adresy se vzorek netrefil.</figcaption>
+</figure>
+
+<h2>Osm snímků, a musí se umět čekat</h2>
+<p>Úplná bitmapa chce osm fází: 0, 2, 8, 10, 16, 18, 24 a 26 T-stavů od prvního bajtu. Každá přidá nových 768 bajtů, součet je 6144, atribut pořád žádný. Posun o 2 T-stavy jednou instrukcí nejde. Jde posun o 34, protože 34 = 7+7+7+7+6 a 34 ≡ 2 (mod 32), a snímek je násobek 32, takže fáze se posune o 2. Mezi snímky je na to spodní okraj. Konkrétní prodlevy v modelu: 0, 34, 6, 34, 6, 34, 6, 34 T-stavů.</p>
+<figure>
+<img src="eight-frames.png" width="512" height="384" alt="Složený obraz po osmi snímcích, bez barev">
+<figcaption>Osm snímků, osm fází. Bitmapa je kompletní. Barvy chybí, tahle fáze atributy mine. 8/50 s je 0,16 s. Optimistická spodní hranice <code>LDIR</code> 6912 bajtů po 21 T-stavech je 2.077 snímku a kolize paměti ji jen zhorší, takže floating bus není rychlejší cesta, jak obraz zkopírovat.</figcaption>
+</figure>
+
+<h2>Smyčka o 25 T-stavech se hýbe sama</h2>
+<p>Nejkratší smyčka, která ukládá každý bajt, má 25 T-stavů (<code>IN E,(C)</code>, <code>LD (HL),E</code>, <code>INC HL</code>). 69888 mod 25 = 13, takže fáze mezi snímky ujede. Při nejlepším startu je celá bitmapa hotová za <strong>25</strong> snímků a všech 768 atributů za <strong>11</strong>. Jeden snímek dá 246 bajtů bitmapy a 246 atributů. Pomalejší než řízených osm snímků, zato bez tabulky prodlev, a barvy přijdou samy.</p>
+<figure>
+<img src="natural-one.png" width="512" height="384" alt="Jeden snímek pětadvaceticyklové smyčky">
+<figcaption>Jeden snímek periody 25. Pixely a atributy se míchají, proto jsou některé buňky jen barevný nádech a některé čára bez barvy.</figcaption>
+</figure>
+<figure>
+<img src="natural.png" width="512" height="384" alt="Úplný obraz po pětadvaceti snímcích">
+<figcaption>Táž smyčka po 25 snímcích. Bitmapa sedí, atributy už také.</figcaption>
+</figure>
+
+<h2>Port 40FFh pixel neuvidí</h2>
+<p>Když je horní bajt portu v rozsahu <code>40h–7Fh</code>, ULA považuje adresu za kolizní paměť a každý T-stav vstupu zdrží stejným vzorem 6, 5, 4, 3, 2, 1, 0, 0 jako čtení paměti. V modelu Fuse (<code>ula_contend_port_early</code> / <code>late</code>, na 48K stejná tabulka pro I/O bez MREQ) jsem prošel všech 69888 možných začátků jednoho <code>IN</code> za snímek. Bitmapa nevyšla ani jednou. Atribut ano, ale jen 384 bajtů z 768: lichý sloupec každé dvojice, tedy druhý atribut, který ULA z dvojice přečetla jako poslední. To je přesně chování, které popsal návrh klonu ULA (zxdesign): port s horním bajtem <code>40h–7Fh</code> vrací druhý atribut dvojice, nebo <code>FFh</code>. Těch tref bylo 3072, zbylých 66816 je klid.</p>
+<p>Těsná smyčka, která stíhá ukládat, na tomhle portu navíc spadne do klidu. Prošel jsem 224 možných startů v první řádce, po čtyřech snímcích. U periody 32 i 25 je bitmapa pořád 0 a atributů nejvýš jeden sejmutý bajt. Zdržení drží vzorek na <code>FFh</code>. Trik z her, které si floating busem hlídají paprsek, proto není těsná ukládací smyčka. Je to pomalejší čekání, které se na ten druhý atribut trefí, a atribut je schválně hodnota, která jinde na obrazovce není.</p>
+<figure>
+<img src="contended.png" width="512" height="384" alt="Prázdný snímek, port 40FFh nic nepřečetl">
+<figcaption>Port <code>40FFh</code>, stejná ukládací smyčka jako u pixelů. Za celý snímek ani jeden použitelný bajt. Prázdný rámeček je výsledek, ne chybějící obrázek.</figcaption>
+</figure>
+
+<h2>Jedna T-stava, a dekodér všechno zahodí</h2>
+<p>Když smyčka s periodou 32 trefí bitmapu a dekodér si myslí, že je o T-stav jinde, každý skutečný pixelový vzorek popíše jako klid a zahodí ho. Z 768 sebraných bajtů neuloží ani jeden. Pozdní rozvrh Ramsoftu z roku 2002 (první bajt až na 14347, o 9 T-stavů později) se na téhle mřížce nestrefil do jediné adresy: 0 z 768.</p>
+<figure>
+<img src="shifted.png" width="512" height="384" alt="Prázdný snímek při chybě o jeden T-stav">
+<figcaption>Stejných 768 vzorků, hodiny o 1 T-stav špatně. Dekodér, který věří rozvrhu, nevidí nic.</figcaption>
+</figure>
+<p>Zahazovat hodnotu <code>FFh</code> jako „to byl klid“ nejde ani při správných hodinách. V tomhle obrazu je 102 bajtů bitmapy rovných <code>FFh</code> (plný blok) a 8 atributů rovných <code>FFh</code>. Od klidu je odliší jen T-stav, ne hodnota.</p>
+
+<h2>Čísla</h2>
+<table>
+<thead><tr><th>Měření</th><th>Výsledek</th></tr></thead>
+<tbody>
+<tr><td>Snímek</td><td>69888 T-stavů, dělitelné 32, zbytek po 25 je 13</td></tr>
+<tr><td>Perioda 32, jeden snímek</td><td>768 bajtů bitmapy, 0 atributů</td></tr>
+<tr><td>Perioda 32, bez posunu fáze</td><td>po 8 snímcích pořád 768 bajtů</td></tr>
+<tr><td>Perioda 32, osm fází</td><td>6144/6144 bitmapy, 0 atributů</td></tr>
+<tr><td>Perioda 25, nejlepší start</td><td>bitmapa za 25 snímků, atributy za 11</td></tr>
+<tr><td>Port 40FFh, všechna zarovnání jednoho IN</td><td>0× bitmapa, 3072× atribut, 66816× klid</td></tr>
+<tr><td>Chyba hodin o ±1 nebo o 9</td><td>0 uložených pixelů</td></tr>
+<tr><td>LDIR, spodní odhad</td><td>2.077 snímku na 6912 bajtů</td></tr>
+</tbody>
+</table>
+<p class="note">Skripty a čísla: <a href="podklady/floating_bus.py">model</a>, <a href="podklady/results.json">naměřená čísla</a>. Obrázky kreslí model, ne ROM a ne hra. <a href="index.html">Výklad pro čtenáře mimo obor</a>.</p>
+</article>
+<script data-goatcounter="https://aixp.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>

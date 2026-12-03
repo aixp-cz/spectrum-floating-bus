@@ -1,0 +1,6 @@
+ABOUT_ME.*
+KICKOFF.md
+setup.sh
+setup.ps1
+__pycache__/
+*.pyc

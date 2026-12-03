@@ -1,0 +1,105 @@
+{
+  "frame_tstates": 69888,
+  "frame_mod_25": 13,
+  "ldir_floor_frames": 2.077,
+  "bitmap_bytes_ff": 102,
+  "attr_bytes_ff": 8,
+  "locked_loop": {
+    "one_frame_bitmap": 768,
+    "one_frame_attr": 0,
+    "one_frame_counts": {
+      "bitmap": 768,
+      "attr": 0,
+      "idle": 1416
+    },
+    "without_nudge_bitmap": 768,
+    "phases": [
+      0,
+      2,
+      8,
+      10,
+      16,
+      18,
+      24,
+      26
+    ],
+    "legal_delays": [
+      0,
+      34,
+      6,
+      34,
+      6,
+      34,
+      6,
+      34
+    ],
+    "union": 6144
+  },
+  "natural_loop": {
+    "start": 0,
+    "bitmap_frames": 25,
+    "attr_frames": 11,
+    "one_frame_bitmap": 246,
+    "one_frame_attr": 246,
+    "one_frame_counts": {
+      "bitmap": 246,
+      "attr": 246,
+      "idle": 2304
+    }
+  },
+  "contended_port": {
+    "sample_landings": {
+      "bitmap": 0,
+      "attr": 3072,
+      "idle": 66816
+    },
+    "unique_attributes": 384
+  },
+  "contended_store_loops": [
+    {
+      "loop": "period32",
+      "max_bitmap": 0,
+      "max_attr": 1,
+      "frames": 4,
+      "starts": 224
+    },
+    {
+      "loop": "period25",
+      "max_bitmap": 0,
+      "max_attr": 1,
+      "frames": 4,
+      "starts": 224
+    }
+  ],
+  "clock_error": [
+    {
+      "shift": 0,
+      "bitmap_slots_filled": 768,
+      "bytes_accidentally_correct": 768,
+      "true_bitmap_samples": 768
+    },
+    {
+      "shift": 1,
+      "bitmap_slots_filled": 0,
+      "bytes_accidentally_correct": 0,
+      "true_bitmap_samples": 768
+    },
+    {
+      "shift": -1,
+      "bitmap_slots_filled": 0,
+      "bytes_accidentally_correct": 0,
+      "true_bitmap_samples": 768
+    },
+    {
+      "shift": 9,
+      "bitmap_slots_filled": 0,
+      "bytes_accidentally_correct": 0,
+      "true_bitmap_samples": 768
+    }
+  ],
+  "ramsoft": {
+    "bitmap_samples": 768,
+    "correct_address": 0,
+    "byte_matches_by_chance": 0
+  }
+}
